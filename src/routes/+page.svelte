@@ -55,7 +55,7 @@
             isStable: true,
             webAlternatives: [
                 { name: "tournamentassistant.net", url: "https://tournamentassistant.net" },
-                { name: "staging.taui.shyluna.dev", url: "https://staging.taui.shyluna.dev" }
+                { name: "staging.taui.shyyluna.dev", url: "https://staging.taui.shyyluna.dev" }
             ]
         }
     ];
