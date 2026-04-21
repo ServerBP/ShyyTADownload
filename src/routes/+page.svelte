@@ -1,58 +1,88 @@
 <script lang="ts">
-    import { slide, scale, fade, fly } from "svelte/transition";
+    import { onMount } from "svelte";
+    import { fade, scale } from "svelte/transition";
+
     interface DownloadItem {
         name: string;
         fileUrl: string;
         extension: string;
-        description?: string;
-        version?: string;
-        warning?: string;
-        isStable?: boolean;
+        description: string;
+        version: string;
+        isStable: boolean;
+        kind: "plugin" | "ui";
+        gameVersions?: string[];
         webAlternatives?: Array<{ name: string; url: string }>;
     }
 
     const downloads: DownloadItem[] = [
         {
-            name: "TournamentAssistant Plugin v1.40.8",
+            name: "TournamentAssistant Plugin",
+            fileUrl: "https://tournamentassistant.net/downloads/TournamentAssistant_1.42.0.dll",
+            extension: "dll",
+            description: "Plugin build for game version 1.42.0.",
+            version: "TA Rewrite",
+            isStable: true,
+            kind: "plugin",
+            gameVersions: ["1.42.0"]
+        },
+        {
+            name: "TournamentAssistant Plugin",
+            fileUrl: "https://tournamentassistant.net/downloads/TournamentAssistant_1.41.1.dll",
+            extension: "dll",
+            description: "Plugin build for game version 1.41.1.",
+            version: "TA Rewrite",
+            isStable: true,
+            kind: "plugin",
+            gameVersions: ["1.41.1"]
+        },
+        {
+            name: "TournamentAssistant Plugin",
             fileUrl: "https://tournamentassistant.net/downloads/TournamentAssistant_1.40.8.dll",
             extension: "dll",
-            description: "The 1.40.8 plugin for TournamentAssistant.",
+            description: "Plugin build for game version 1.40.8.",
             version: "TA Rewrite",
-            warning: "Warning, this is still a beta version and not stable",
-            isStable: false
+            isStable: true,
+            kind: "plugin",
+            gameVersions: ["1.40.8"]
         },
         {
-            name: "TournamentAssistant Plugin v1.39.1",
+            name: "TournamentAssistant Plugin",
             fileUrl: "https://tournamentassistant.net/downloads/TournamentAssistant_1.39.1.dll",
             extension: "dll",
-            description: "The 1.39.1 plugin for TournamentAssistant.",
+            description: "Plugin build for game version 1.39.1.",
             version: "TA Rewrite",
-            // warning: "Warning, this is still a beta version and not stable",
-            isStable: true
+            isStable: true,
+            kind: "plugin",
+            gameVersions: ["1.39.1"]
         },
         {
-            name: "TournamentAssistant Plugin v1.34.2",
+            name: "TournamentAssistant Plugin",
             fileUrl: "https://tournamentassistant.net/downloads/TournamentAssistant_1.34.2.dll",
             extension: "dll",
-            description: "The 1.34.2 plugin for TournamentAssistant.",
+            description: "Plugin build for game version 1.34.2.",
             version: "TA Rewrite",
-            isStable: true
+            isStable: true,
+            kind: "plugin",
+            gameVersions: ["1.34.2"]
         },
         {
-            name: "TournamentAssistant Plugin v1.29.1",
+            name: "TournamentAssistant Plugin",
             fileUrl: "https://tournamentassistant.net/downloads/TournamentAssistant_1.29.1.dll",
             extension: "dll",
-            description: "The 1.29.1 plugin for TournamentAssistant.",
+            description: "Plugin build for game version 1.29.1.",
             version: "TA Rewrite",
-            isStable: true
+            isStable: true,
+            kind: "plugin",
+            gameVersions: ["1.29.1"]
         },
         {
             name: "TournamentAssistant User Interface (TAUI)",
             fileUrl: "https://tournamentassistant.net/downloads/taui.exe",
             extension: "exe",
-            description: "This is what is often referred to as 'coordinator panel' etc. Graphical interface for coordination and tournament management.",
+            description: "Desktop UI for coordination and tournament management.",
             version: "TA Rewrite UI",
             isStable: true,
+            kind: "ui",
             webAlternatives: [
                 { name: "tournamentassistant.net", url: "https://tournamentassistant.net" },
                 { name: "staging.taui.shyyluna.dev", url: "https://staging.taui.shyyluna.dev" }
@@ -60,31 +90,73 @@
         }
     ];
 
-    let showWarningDialog = false;
+    const pluginDownloads = downloads.filter((d) => d.kind === "plugin");
+    const tauiDownload = downloads.find((d) => d.kind === "ui") ?? null;
+    const gameVersions = pluginDownloads
+        .flatMap((d) => d.gameVersions ?? [])
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true, sensitivity: "base" }));
+
     let currentDownload: DownloadItem | null = null;
     let showWebAlternatives = false;
-    let isDarkMode = true;
+    let selectedGameVersion = "";
+    let dropdownOpen = false;
+    let shouldLoadBackground = false;
 
-    const toggleTheme = () => {
-        isDarkMode = !isDarkMode;
+    let versionRequest = "";
+    let requestStatus: "idle" | "loading" | "success" | "error" = "idle";
+    let requestMessage = "";
+
+    $: filteredPlugins = selectedGameVersion.length > 0
+        ? pluginDownloads.filter((p) => p.gameVersions?.includes(selectedGameVersion))
+        : pluginDownloads;
+
+    $: visibleCount = filteredPlugins.length;
+
+    onMount(() => {
+        const scheduleBackgroundLoad = () => {
+            const loadVideo = () => {
+                shouldLoadBackground = true;
+            };
+
+            if ("requestIdleCallback" in window) {
+                window.requestIdleCallback(loadVideo, { timeout: 2500 });
+            } else {
+                setTimeout(loadVideo, 900);
+            }
+        };
+
+        if (document.readyState === "complete") {
+            scheduleBackgroundLoad();
+            return;
+        }
+
+        window.addEventListener("load", scheduleBackgroundLoad, { once: true });
+
+        return () => {
+            window.removeEventListener("load", scheduleBackgroundLoad);
+        };
+    });
+
+    const selectVersion = (ver: string) => {
+        selectedGameVersion = ver;
+        dropdownOpen = false;
     };
 
     const initiateDownload = (download: DownloadItem) => {
         currentDownload = download;
-        
-        if (download.webAlternatives) {
+
+        if (download.webAlternatives?.length) {
             showWebAlternatives = true;
-        } else if (download.warning) {
-            showWarningDialog = true;
-        } else {
-            executeDownload(download);
+            return;
         }
+
+        executeDownload(download);
     };
 
     const executeDownload = (download: DownloadItem) => {
-        const link = document.createElement('a');
+        const link = document.createElement("a");
         link.href = download.fileUrl;
-        link.setAttribute('download', download.name);
+        link.setAttribute("download", download.name);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -92,14 +164,52 @@
     };
 
     const closeDialogs = () => {
-        showWarningDialog = false;
         showWebAlternatives = false;
         currentDownload = null;
     };
 
-    const proceedWithDownload = () => {
-        if (currentDownload) {
-            executeDownload(currentDownload);
+    const submitVersionRequest = async () => {
+        const trimmedVersion = versionRequest.trim();
+
+        if (!trimmedVersion) {
+            requestStatus = "error";
+            requestMessage = "Enter a version before sending.";
+            return;
+        }
+
+        requestStatus = "loading";
+        requestMessage = "Sending request...";
+
+        try {
+            const response = await fetch("/?/requestVersion", {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: new URLSearchParams({ version: trimmedVersion })
+            });
+
+            if (!response.ok) {
+                throw new Error(`Webhook failed with status ${response.status}`);
+            }
+
+            const result = (await response.json()) as { success?: boolean; message?: string };
+            if (!result.success) {
+                throw new Error(result.message ?? "Unknown server error");
+            }
+
+            requestStatus = "success";
+            requestMessage = result.message ?? "Version request sent to Discord.";
+            versionRequest = "";
+        } catch (error) {
+            requestStatus = "error";
+            requestMessage = "Could not send request right now.";
+            console.error(error);
+        }
+    };
+
+    const handleOutsideClick = (event: MouseEvent) => {
+        const target = event.target as HTMLElement;
+        if (!target.closest(".custom-select-wrap")) {
+            dropdownOpen = false;
         }
     };
 </script>
@@ -108,7 +218,18 @@
     <title>TA Downloads</title>
 </svelte:head>
 
-<div class="page" class:dark={isDarkMode}>
+<svelte:window on:click={handleOutsideClick} />
+
+<div class="page">
+    <div class="bg-layer" aria-hidden="true">
+        {#if shouldLoadBackground}
+            <video class="bg-video" autoplay muted loop playsinline preload="none">
+                <source src="/bg.webm" type="video/webm" />
+            </video>
+        {/if}
+        <div class="bg-tint"></div>
+    </div>
+
     <div class="discord-banner">
         <i class="pi pi-discord"></i>
         <span>Join our community on Discord:</span>
@@ -116,140 +237,227 @@
             discord.gg/HQaJhnR3XM
             <i class="pi pi-external-link"></i>
         </a>
-        <button class="theme-toggle" on:click={toggleTheme} aria-label="Toggle theme">
-            <i class="pi {isDarkMode ? 'pi-sun' : 'pi-moon'}"></i>
-        </button>
     </div>
 
-    <div class="header">
-        <h1>TournamentAssistant Downloads</h1>
-        <p>Download the latest versions of TournamentAssistant mods</p>
-    </div>
+    <main class="content-wrap">
+        <header class="header">
+            <h1>TournamentAssistant Downloads</h1>
+            <p>Pick your game version or grab any release directly.</p>
+        </header>
 
-    <div class="downloads-container">
-        {#each downloads as download}
-            <div class="download-card">
-                <div class="card-header">
-                    <div class="icon-wrapper">
-                        {#if download.extension === "exe"}
-                            <i class="pi pi-desktop exe-icon"></i>
-                        {:else if download.extension === "dll"}
-                            <i class="pi pi-box dll-icon"></i>
-                        {:else}
-                            <i class="pi pi-file"></i>
-                        {/if}
-                    </div>
-                    <div class="title-section">
-                        <h2>{download.name}</h2>
-                        <div class="badges">
-                            {#if download.version}
-                                <span class="badge version-badge">
-                                    <i class="pi pi-tag"></i>
-                                    {download.version}
-                                </span>
-                            {/if}
-                            <span class="badge file-badge">
-                                <i class="pi pi-file"></i>
-                                {download.extension.toUpperCase()}
-                            </span>
-                            {#if download.isStable === false}
-                                <span class="badge beta-badge">
-                                    <i class="pi pi-exclamation-triangle"></i>
-                                    BETA
-                                </span>
-                            {/if}
+        <div class="info-box">
+            <i class="pi pi-info-circle info-icon"></i>
+            <span>
+                There is currently <strong>no standalone Oculus build</strong> available for TournamentAssistant.
+                PCVR players should use the standard plugin.
+            </span>
+        </div>
+
+        <section class="main-block">
+            <div class="filter-row">
+                <i class="pi pi-filter filter-icon"></i>
+                <span class="filter-label">Filter by game version</span>
+
+                <div class="custom-select-wrap">
+                    <button
+                        class="custom-select-btn"
+                        class:open={dropdownOpen}
+                        on:click|stopPropagation={() => (dropdownOpen = !dropdownOpen)}
+                        aria-haspopup="listbox"
+                        aria-expanded={dropdownOpen}
+                    >
+                        <span class:placeholder={!selectedGameVersion}>
+                            {selectedGameVersion || "All versions"}
+                        </span>
+                        <i class="pi pi-chevron-down chevron" class:rotated={dropdownOpen}></i>
+                    </button>
+
+                    {#if dropdownOpen}
+                        <div class="dropdown-list" role="listbox" transition:fade={{ duration: 80 }}>
+                            <button
+                                class="dropdown-item"
+                                class:selected={!selectedGameVersion}
+                                role="option"
+                                aria-selected={!selectedGameVersion}
+                                on:click|stopPropagation={() => selectVersion("")}
+                            >
+                                <span>All versions</span>
+                            </button>
+                            {#each gameVersions as ver, i}
+                                <button
+                                    class="dropdown-item"
+                                    class:selected={selectedGameVersion === ver}
+                                    role="option"
+                                    aria-selected={selectedGameVersion === ver}
+                                    on:click|stopPropagation={() => selectVersion(ver)}
+                                >
+                                    <span>{ver}</span>
+                                    {#if i === 0}
+                                        <span class="ver-tag">latest</span>
+                                    {/if}
+                                </button>
+                            {/each}
                         </div>
-                    </div>
+                    {/if}
                 </div>
-                
-                {#if download.description}
-                    <p class="description">{download.description}</p>
+
+                {#if selectedGameVersion}
+                    <button class="clear-filter" on:click={() => selectVersion("")} transition:fade={{ duration: 100 }}>
+                        clear
+                    </button>
                 {/if}
 
-                <button class="download-button" on:click={() => initiateDownload(download)}>
-                    <i class="pi pi-download"></i>
-                    Download
+                <span class="release-count">
+                    {selectedGameVersion ? "1 match" : `${visibleCount} releases`}
+                </span>
+            </div>
+
+            <div class="section-subheader">
+                <i class="pi pi-box subheader-icon"></i>
+                <span>Plugin builds</span>
+            </div>
+
+            <div class="plugin-list">
+                {#each pluginDownloads as plugin (plugin.fileUrl)}
+                    {#if !selectedGameVersion || plugin.gameVersions?.includes(selectedGameVersion)}
+                        <article
+                            class="download-row"
+                            class:highlighted={selectedGameVersion && plugin.gameVersions?.includes(selectedGameVersion)}
+                        >
+                            <div class="row-icon dll-icon">
+                                <i class="pi pi-box"></i>
+                            </div>
+                            <div class="row-info">
+                                <span class="row-name">{plugin.name}</span>
+                                <div class="row-meta">
+                                    {#if !plugin.isStable}
+                                        <span class="pill pill-stable"><i class="pi pi-exclamation-triangle"></i> BETA</span>
+                                    {/if}
+                                    <span class="pill pill-dll">.DLL</span>
+                                    <span class="pill pill-ver">{plugin.version}</span>
+                                    {#if plugin.gameVersions?.length}
+                                        <span class="game-ver-tag">v{plugin.gameVersions.join(", ")}</span>
+                                    {/if}
+                                </div>
+                            </div>
+                            <button class="dl-btn" on:click={() => initiateDownload(plugin)}>
+                                <i class="pi pi-download"></i>
+                                Download
+                            </button>
+                        </article>
+                    {/if}
+                {/each}
+            </div>
+
+            {#if tauiDownload}
+                <div class="taui-zone">
+                    <div class="taui-zone-label">
+                        <i class="pi pi-desktop"></i>
+                        Desktop UI (TAUI)
+                    </div>
+                    <article class="download-row taui-row">
+                        <div class="row-icon exe-icon">
+                            <i class="pi pi-desktop"></i>
+                        </div>
+                        <div class="row-info">
+                            <span class="row-name">{tauiDownload.name}</span>
+                            <div class="row-meta">
+                                {#if !tauiDownload.isStable}
+                                    <span class="pill pill-stable"><i class="pi pi-exclamation-triangle"></i> BETA</span>
+                                {/if}
+                                <span class="pill pill-exe">.EXE</span>
+                                <span class="pill pill-ver">{tauiDownload.version}</span>
+                            </div>
+                            <p class="row-desc">{tauiDownload.description}</p>
+                        </div>
+                        <button class="dl-btn dl-btn-accent" on:click={() => initiateDownload(tauiDownload)}>
+                            <i class="pi pi-download"></i>
+                            Get TAUI
+                        </button>
+                    </article>
+                </div>
+            {/if}
+        </section>
+
+        <section class="request-panel">
+            <div class="request-header">
+                <i class="pi pi-send"></i>
+                <span>Request a build</span>
+                <span class="request-note">missing a game version? (this will send us a direct message :D)</span>
+            </div>
+            <div class="request-row">
+                <input
+                    type="text"
+                    placeholder="e.g. 1.37.3"
+                    bind:value={versionRequest}
+                    aria-label="Requested version"
+                    on:keydown={(e) => e.key === "Enter" && submitVersionRequest()}
+                />
+                <button
+                    class="send-btn"
+                    on:click={submitVersionRequest}
+                    disabled={requestStatus === "loading"}
+                >
+                    <i class="pi pi-send"></i>
+                    {requestStatus === "loading" ? "Sending..." : "Send"}
                 </button>
             </div>
-        {/each}
-    </div>
+            {#if requestStatus !== "idle"}
+                <p
+                    class="status-msg"
+                    class:ok={requestStatus === "success"}
+                    class:err={requestStatus === "error"}
+                    transition:fade
+                >
+                    {requestMessage}
+                </p>
+            {/if}
+        </section>
+    </main>
 
-    {#if showWarningDialog && currentDownload}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <div class="dialog-overlay" on:click={closeDialogs} transition:fade>
-            <div class="dialog warning-dialog" on:click={(e) => e.stopPropagation()} transition:scale>
-                <div class="dialog-header">
-                    <div class="dialog-title">
-                        <i class="pi pi-exclamation-triangle warning-icon"></i>
-                        <h3>Warning</h3>
-                    </div>
-                    <!-- svelte-ignore a11y_consider_explicit_label -->
-                    <button class="icon-button" on:click={closeDialogs}>
-                        <i class="pi pi-times"></i>
-                    </button>
-                </div>
-                <div class="dialog-content">
-                    <p>{currentDownload.warning}</p>
-                </div>
-                <div class="dialog-footer">
-                    <button class="button button-secondary" on:click={closeDialogs}>
-                        Cancel
-                    </button>
-                    <button class="button button-primary" on:click={proceedWithDownload}>
-                        Download Anyway
-                    </button>
-                </div>
-            </div>
-        </div>
-    {/if}
-
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
     {#if showWebAlternatives && currentDownload && currentDownload.webAlternatives}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <!-- svelte-ignore unknown_code -->
-        <div class="dialog-overlay" on:click={closeDialogs} transition:fade>
-            <!-- svelte-ignore a11y_click_events_have_key_e vents -->
-            <div class="dialog alternatives-dialog" on:click={(e) => e.stopPropagation()} transition:scale>
-                <div class="dialog-header">
+        <div
+            class="dialog-overlay"
+            on:click={closeDialogs}
+            on:keydown={(e) => e.key === "Escape" && closeDialogs()}
+            transition:fade={{ duration: 120 }}
+        >
+            <div
+                class="dialog"
+                on:click|stopPropagation
+                on:keydown|stopPropagation
+                transition:scale={{ duration: 120, start: 0.96 }}
+            >
+                <div class="dialog-head">
                     <div class="dialog-title">
-                        <i class="pi pi-info-circle info-icon"></i>
-                        <h3>Web Alternatives Available</h3>
+                        <i class="pi pi-exclamation-triangle warn-icon"></i>
+                        <h3>External links notice</h3>
                     </div>
-                    <!-- svelte-ignore a11y_consider_explicit_label -->
-                    <button class="icon-button" on:click={closeDialogs}>
+                    <button class="close-btn" on:click={closeDialogs} aria-label="Close">
                         <i class="pi pi-times"></i>
                     </button>
                 </div>
-                <div class="dialog-content">
-                    <p class="alternatives-intro">You may also use these web-based alternatives to access this UI:</p>
-                    
-                    {#each currentDownload.webAlternatives as alternative}
-                        <div class="info-box">
+                <div class="dialog-body">
+                    <p class="dialog-intro">
+                        TAUI is also available as a web app. These links open external sites.
+                    </p>
+                    {#each currentDownload.webAlternatives as alt}
+                        <div class="alt-link-row">
                             <i class="pi pi-globe"></i>
-                            <div class="info-content">
-                                <a href={alternative.url} target="_blank" rel="noopener noreferrer" class="alternative-link">
-                                    {alternative.name}
-                                    <i class="pi pi-external-link"></i>
-                                </a>
-                            </div>
+                            <a href={alt.url} target="_blank" rel="noopener noreferrer">
+                                {alt.name}
+                                <i class="pi pi-external-link"></i>
+                            </a>
                         </div>
                     {/each}
-
-                    <div class="divider">
-                        <span>or</span>
-                    </div>
-
-                    <p class="download-option">Download the desktop application:</p>
+                    <div class="divider-or"><span>or</span></div>
+                    <p class="dialog-dl-label">Download the desktop application instead:</p>
                 </div>
-                <div class="dialog-footer">
-                    <button class="button button-secondary" on:click={closeDialogs}>
-                        Cancel
-                    </button>
-                    <button class="button button-primary" on:click={proceedWithDownload}>
+                <div class="dialog-foot">
+                    <button class="cancel-btn" on:click={closeDialogs}>Cancel</button>
+                    <button class="confirm-btn" on:click={() => currentDownload && executeDownload(currentDownload)}>
                         <i class="pi pi-download"></i>
-                        Download Desktop App
+                        Download .exe
                     </button>
                 </div>
             </div>
@@ -259,57 +467,24 @@
 
 <style>
     :root {
-        --primary-color: #3B82F6;
-        --primary-hover: #2563EB;
-        --border-radius: 6px;
-        --border-radius-lg: 8px;
-        --transition: 0.2s ease;
-    }
-
-    /* Light mode colors */
-    :root {
-        --surface-0: #ffffff;
-        --surface-50: #fafafa;
-        --surface-100: #f5f5f5;
-        --surface-200: #eeeeee;
-        --surface-300: #e0e0e0;
-        --surface-border: #dee2e6;
-        --text-primary: #212529;
-        --text-secondary: #6c757d;
-        --text-tertiary: #adb5bd;
-        --warning-color: #f59e0b;
-        --warning-light: #fef3c7;
-        --warning-dark: #78350f;
-        --success-color: #10b981;
-        --info-color: #3B82F6;
-        --info-light: #dbeafe;
-        --info-dark: #1e40af;
-        --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.1);
-        --shadow-2: 0 4px 6px rgba(0, 0, 0, 0.1);
-        --shadow-3: 0 10px 15px rgba(0, 0, 0, 0.1);
-    }
-
-    /* Dark mode colors */
-    .page.dark {
-        --surface-0: #1e1e1e;
-        --surface-50: #121212;
-        --surface-100: #2a2a2a;
-        --surface-200: #3a3a3a;
-        --surface-300: #4a4a4a;
-        --surface-border: #3f3f46;
-        --text-primary: #f5f5f5;
-        --text-secondary: #a1a1aa;
-        --text-tertiary: #71717a;
-        --warning-color: #fbbf24;
-        --warning-light: #422006;
-        --warning-dark: #fde68a;
-        --success-color: #34d399;
-        --info-color: #60a5fa;
-        --info-light: #1e3a8a;
-        --info-dark: #93c5fd;
-        --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.3);
-        --shadow-2: 0 4px 6px rgba(0, 0, 0, 0.3);
-        --shadow-3: 0 10px 15px rgba(0, 0, 0, 0.4);
+        --bg: #0b0c0f;
+        --s1: #111318;
+        --s2: #161820;
+        --s3: #1c1f28;
+        --b0: rgba(255, 255, 255, 0.06);
+        --b1: rgba(255, 255, 255, 0.11);
+        --b2: rgba(255, 255, 255, 0.18);
+        --edge: rgba(255, 255, 255, 0.22);
+        --txt: #edf0f7;
+        --muted: #7a8394;
+        --dim: #4a5060;
+        --accent: #3b8ef0;
+        --ok: #36d98d;
+        --warn: #f0a03b;
+        --radius: 3px;
+        --radius-lg: 5px;
+        --blur: blur(20px);
+        --shadow: 0 14px 50px rgba(0, 0, 0, 0.45);
     }
 
     * {
@@ -318,464 +493,815 @@
 
     .page {
         min-height: 100vh;
-        background: var(--surface-50);
-        padding: 0;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-        transition: background var(--transition), color var(--transition);
+        color: var(--txt);
+        background: var(--bg);
+        position: relative;
+        font-family: "Segoe UI", "Inter", sans-serif;
+        overflow-x: hidden;
+    }
+
+    .bg-layer {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        background:
+            radial-gradient(circle at 22% 12%, rgba(255, 126, 62, 0.18), transparent 42%),
+            radial-gradient(circle at 82% 82%, rgba(56, 93, 170, 0.2), transparent 46%),
+            #0c0d11;
+    }
+
+    .bg-video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        filter: blur(7px) saturate(0.82) brightness(0.47);
+        transform: scale(1.08);
+    }
+
+    .bg-tint {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, rgba(5, 5, 8, 0.35), rgba(5, 5, 8, 0.86));
     }
 
     .discord-banner {
-        background: #5865F2;
-        color: white;
-        padding: 1rem;
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        backdrop-filter: var(--blur);
+        background: rgba(67, 80, 198, 0.44);
+        color: #fff;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        padding: 0.85rem 1rem;
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 0.75rem;
-        font-size: 0.95rem;
-        box-shadow: var(--shadow-1);
+        gap: 0.7rem;
         flex-wrap: wrap;
     }
 
-    .discord-banner i.pi-discord {
-        font-size: 1.5rem;
-    }
-
     .discord-link {
-        color: white;
+        color: #fff;
         text-decoration: none;
         font-weight: 600;
-        display: flex;
+        display: inline-flex;
         align-items: center;
         gap: 0.35rem;
-        padding: 0.35rem 0.75rem;
-        background: rgba(255, 255, 255, 0.15);
-        border-radius: var(--border-radius);
-        transition: background var(--transition);
+        padding: 0.32rem 0.65rem;
+        border-radius: 999px;
     }
 
     .discord-link:hover {
-        background: rgba(255, 255, 255, 0.25);
+        background: rgba(255, 255, 255, 0.28);
     }
 
-    .theme-toggle {
-        margin-left: auto;
-        background: rgba(255, 255, 255, 0.15);
-        border: none;
-        color: white;
-        width: 2.5rem;
-        height: 2.5rem;
-        border-radius: var(--border-radius);
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition: background var(--transition);
-    }
-
-    .theme-toggle:hover {
-        background: rgba(255, 255, 255, 0.25);
-    }
-
-    .theme-toggle i {
-        font-size: 1.25rem;
+    .content-wrap {
+        position: relative;
+        z-index: 1;
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 1.75rem 1.15rem 3.25rem;
     }
 
     .header {
         text-align: center;
-        padding: 3rem 1rem 2rem;
-        max-width: 900px;
-        margin: 0 auto;
+        margin: 0 0 1.15rem;
+        padding: 1.95rem 1.15rem;
+        border-radius: var(--radius-lg);
+        border: 1px solid var(--b1);
+        border-top: 1.5px solid var(--edge);
+        background: rgba(20, 22, 28, 0.55);
+        backdrop-filter: var(--blur);
     }
 
     .header h1 {
-        color: var(--text-primary);
-        font-size: 2.5rem;
-        font-weight: 600;
-        margin: 0 0 0.5rem;
+        margin: 0;
+        font-size: clamp(1.75rem, 4.3vw, 2.6rem);
+        letter-spacing: 0.02em;
     }
 
     .header p {
-        color: var(--text-secondary);
-        font-size: 1.125rem;
-        margin: 0;
+        margin: 0.6rem 0 0;
+        color: var(--muted);
+        font-size: 0.98rem;
     }
 
-    .downloads-container {
-        max-width: 900px;
-        margin: 0 auto;
-        padding: 0 1rem 4rem;
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-    }
-
-    .download-card {
-        background: var(--surface-0);
-        border: 1px solid var(--surface-border);
-        border-radius: var(--border-radius-lg);
-        padding: 1.5rem;
-        box-shadow: var(--shadow-1);
-        transition: box-shadow var(--transition), background var(--transition), border-color var(--transition);
-    }
-
-    .download-card:hover {
-        box-shadow: var(--shadow-2);
-    }
-
-    .card-header {
+    .info-box {
         display: flex;
         align-items: flex-start;
-        gap: 1rem;
-        margin-bottom: 1rem;
+        gap: 11px;
+        padding: 12px 16px;
+        margin-bottom: 1.15rem;
+        background: rgba(24, 80, 160, 0.18);
+        border: 1px solid rgba(59, 142, 240, 0.32);
+        border-top: 1.5px solid rgba(59, 142, 240, 0.6);
+        border-radius: var(--radius-lg);
+        font-size: 14px;
+        color: #7ec4ff;
+        line-height: 1.5;
     }
 
-    .icon-wrapper {
-        width: 3rem;
-        height: 3rem;
-        background: var(--surface-100);
-        border-radius: var(--border-radius);
-        display: flex;
-        align-items: center;
-        justify-content: center;
+    .info-icon {
         flex-shrink: 0;
-        transition: background var(--transition);
+        margin-top: 1px;
+        font-size: 14px;
     }
 
-    .icon-wrapper i {
-        font-size: 1.5rem;
-        color: var(--text-secondary);
+    .info-box strong {
+        color: #aad4ff;
     }
 
-    .exe-icon {
-        color: var(--primary-color) !important;
+    .main-block {
+        background: var(--s1);
+        border: 1px solid var(--b1);
+        border-top: 1.5px solid var(--edge);
+        border-radius: var(--radius-lg);
+        overflow: visible;
+        margin-bottom: 14px;
     }
 
-    .dll-icon {
-        color: var(--success-color) !important;
-    }
-
-    .title-section {
-        flex: 1;
-    }
-
-    .title-section h2 {
-        margin: 0 0 0.5rem;
-        font-size: 1.25rem;
-        font-weight: 600;
-        color: var(--text-primary);
-    }
-
-    .badges {
+    .filter-row {
         display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-    }
-
-    .badge {
-        display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
-        padding: 0.25rem 0.6rem;
-        border-radius: var(--border-radius);
-        font-size: 0.8rem;
-        font-weight: 500;
-        transition: background var(--transition), color var(--transition);
+        gap: 10px;
+        padding: 12px 16px;
+        background: var(--s2);
+        border-bottom: 1px solid var(--b0);
+        flex-wrap: wrap;
     }
 
-    .version-badge {
-        background: var(--info-light);
-        color: var(--info-dark);
+    .filter-icon {
+        font-size: 13px;
+        color: var(--muted);
+        flex-shrink: 0;
     }
 
-    .file-badge {
-        background: var(--surface-100);
-        color: var(--text-secondary);
+    .filter-label {
+        font-size: 13px;
+        color: var(--muted);
+        white-space: nowrap;
     }
 
-    .beta-badge {
-        background: var(--warning-light);
-        color: var(--warning-dark);
+    .release-count {
+        font-size: 12px;
+        color: var(--dim);
+        margin-left: auto;
     }
 
-    .badge i {
-        font-size: 0.75rem;
-    }
-
-    .description {
-        color: var(--text-secondary);
-        margin: 0 0 1.25rem;
-        line-height: 1.6;
-    }
-
-    .download-button {
-        width: 100%;
-        padding: 0.75rem 1.25rem;
-        background: var(--primary-color);
-        color: white;
+    .clear-filter {
+        font-size: 13px;
+        color: var(--accent);
+        background: none;
         border: none;
-        border-radius: var(--border-radius);
-        font-size: 1rem;
-        font-weight: 500;
+        cursor: pointer;
+        padding: 0;
+    }
+
+    .clear-filter:hover {
+        text-decoration: underline;
+    }
+
+    .custom-select-wrap {
+        position: relative;
+    }
+
+    .custom-select-btn {
+        height: 34px;
+        padding: 0 12px;
+        background: var(--s3);
+        border: 1px solid var(--b1);
+        border-top: 1.5px solid var(--edge);
+        border-radius: var(--radius);
+        color: var(--txt);
+        font-size: 14px;
         cursor: pointer;
         display: flex;
         align-items: center;
+        gap: 7px;
+        white-space: nowrap;
+        outline: none;
+        min-width: 180px;
+    }
+
+    .custom-select-btn:hover {
+        border-color: var(--b2);
+    }
+
+    .custom-select-btn.open {
+        border-color: rgba(59, 142, 240, 0.6);
+        box-shadow: 0 0 0 2px rgba(59, 142, 240, 0.12);
+    }
+
+    .custom-select-btn span.placeholder {
+        color: var(--muted);
+    }
+
+    .chevron {
+        font-size: 10px;
+        color: var(--muted);
+        transition: transform 0.15s;
+        margin-left: auto;
+    }
+
+    .chevron.rotated {
+        transform: rotate(180deg);
+    }
+
+    .dropdown-list {
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        min-width: 100%;
+        z-index: 100;
+        background: var(--s3);
+        border: 1px solid var(--b2);
+        border-top: 1.5px solid var(--edge);
+        border-radius: var(--radius);
+        overflow: hidden;
+        max-height: min(280px, 45vh);
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+        display: flex;
+        flex-direction: column;
+    }
+
+    .dropdown-item {
+        padding: 10px 13px;
+        font-size: 14px;
+        cursor: pointer;
+        color: var(--txt);
+        background: none;
+        border: none;
+        border-bottom: 1px solid var(--b0);
+        text-align: left;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        transition: background 0.1s;
+    }
+
+    .dropdown-item:last-child {
+        border-bottom: none;
+    }
+
+    .dropdown-item:hover {
+        background: rgba(255, 255, 255, 0.04);
+    }
+
+    .dropdown-item.selected {
+        color: var(--accent);
+        background: rgba(59, 142, 240, 0.08);
+    }
+
+    .ver-tag {
+        font-size: 12px;
+        color: var(--muted);
+        font-family: monospace;
+    }
+
+    .section-subheader {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 16px;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        border-bottom: 1px solid var(--b0);
+    }
+
+    .subheader-icon {
+        font-size: 12px;
+        opacity: 0.7;
+    }
+
+    .plugin-list {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .download-row {
+        display: grid;
+        grid-template-columns: 38px 1fr auto;
+        gap: 0 12px;
+        align-items: center;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--b0);
+        position: relative;
+        transition: background 0.1s;
+    }
+
+    .download-row:last-child {
+        border-bottom: none;
+    }
+
+    .download-row:hover {
+        background: rgba(255, 255, 255, 0.02);
+    }
+
+    .download-row.highlighted {
+        background: rgba(59, 142, 240, 0.06);
+    }
+
+    .download-row.highlighted::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: var(--accent);
+    }
+
+    .row-icon {
+        width: 38px;
+        height: 38px;
+        display: flex;
+        align-items: center;
         justify-content: center;
-        gap: 0.5rem;
-        transition: background var(--transition);
+        background: var(--s3);
+        border: 1px solid var(--b1);
+        border-radius: var(--radius);
+        flex-shrink: 0;
+        font-size: 15px;
     }
 
-    .download-button:hover {
-        background: var(--primary-hover);
+    .dll-icon {
+        color: var(--ok);
     }
 
-    .download-button i {
-        font-size: 1.1rem;
+    .exe-icon {
+        color: var(--accent);
+    }
+
+    .row-info {
+        min-width: 0;
+    }
+
+    .row-name {
+        font-size: 14.5px;
+        font-weight: 600;
+        color: var(--txt);
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .row-meta {
+        margin-top: 5px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        align-items: center;
+    }
+
+    .row-desc {
+        margin-top: 4px;
+        font-size: 13px;
+        color: var(--muted);
+    }
+
+    .game-ver-tag {
+        font-size: 12px;
+        color: #7ec4ff;
+        font-family: monospace;
+    }
+
+    .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 3px 7px;
+        border-radius: 2px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+    }
+
+    .pill i {
+        font-size: 10px;
+    }
+
+    .pill-stable {
+        background: rgba(217, 57, 54, 0.1);
+        color: #d95c36;
+        border: 1px solid rgba(217, 89, 54, 0.28);
+    }
+
+    .pill-dll {
+        background: rgba(54, 217, 141, 0.07);
+        color: #5dcba3;
+        border: 1px solid rgba(54, 217, 141, 0.18);
+    }
+
+    .pill-exe {
+        background: rgba(59, 142, 240, 0.1);
+        color: #7ec4ff;
+        border: 1px solid rgba(59, 142, 240, 0.25);
+    }
+
+    .pill-ver {
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--muted);
+        border: 1px solid var(--b1);
+    }
+
+    .dl-btn {
+        height: 34px;
+        padding: 0 14px;
+        background: var(--s3);
+        border: 1px solid var(--b2);
+        border-top: 1.5px solid var(--edge);
+        border-radius: var(--radius);
+        color: var(--txt);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+        transition: border-color 0.12s, color 0.12s, background 0.12s;
+        flex-shrink: 0;
+    }
+
+    .dl-btn:hover {
+        background: var(--s2);
+        border-color: rgba(59, 142, 240, 0.5);
+        color: #7ec4ff;
+    }
+
+    .dl-btn i {
+        font-size: 12px;
+    }
+
+    .dl-btn-accent {
+        border-color: rgba(59, 142, 240, 0.4);
+        border-top-color: rgba(59, 142, 240, 0.65);
+        color: #7ec4ff;
+        background: rgba(59, 142, 240, 0.1);
+    }
+
+    .dl-btn-accent:hover {
+        background: rgba(59, 142, 240, 0.18);
+        border-color: rgba(59, 142, 240, 0.6);
+        color: #aad4ff;
+    }
+
+    .taui-zone {
+        border-top: 1px solid var(--b1);
+        padding: 12px 16px 14px;
+    }
+
+    .taui-zone-label {
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        margin-bottom: 12px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .taui-zone-label i {
+        font-size: 12px;
+        opacity: 0.7;
+    }
+
+    .taui-row {
+        border-bottom: none;
+        padding: 0;
+    }
+
+    .taui-row:hover {
+        background: transparent;
+    }
+
+    .request-panel {
+        background: var(--s1);
+        border: 1px solid var(--b1);
+        border-top: 1.5px solid var(--edge);
+        border-radius: var(--radius-lg);
+        padding: 14px 16px;
+        margin-bottom: 14px;
+    }
+
+    .request-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+    }
+
+    .request-header i {
+        font-size: 12px;
+    }
+
+    .request-note {
+        font-size: 12px;
+        color: var(--dim);
+        font-weight: 400;
+        text-transform: none;
+        letter-spacing: 0;
+    }
+
+    .request-row {
+        display: flex;
+        gap: 10px;
+    }
+
+    .request-row input {
+        flex: 1;
+        height: 36px;
+        background: var(--s3);
+        border: 1px solid var(--b1);
+        border-top: 1.5px solid var(--edge);
+        border-radius: var(--radius);
+        color: var(--txt);
+        padding: 0 12px;
+        font-size: 14px;
+        outline: none;
+    }
+
+    .request-row input:focus {
+        border-color: rgba(59, 142, 240, 0.55);
+        box-shadow: 0 0 0 2px rgba(59, 142, 240, 0.1);
+    }
+
+    .request-row input::placeholder {
+        color: var(--dim);
+    }
+
+    .send-btn {
+        height: 36px;
+        padding: 0 16px;
+        background: rgba(59, 142, 240, 0.12);
+        border: 1px solid rgba(59, 142, 240, 0.38);
+        border-top: 1.5px solid rgba(59, 142, 240, 0.62);
+        border-radius: var(--radius);
+        color: #7ec4ff;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: background 0.12s;
+    }
+
+    .send-btn:hover {
+        background: rgba(59, 142, 240, 0.22);
+    }
+
+    .send-btn:disabled {
+        opacity: 0.5;
+        cursor: wait;
+    }
+
+    .status-msg {
+        margin-top: 10px;
+        font-size: 13px;
+        color: var(--muted);
+    }
+
+    .status-msg.ok {
+        color: var(--ok);
+    }
+
+    .status-msg.err {
+        color: #ff6b6b;
     }
 
     .dialog-overlay {
         position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: rgba(0, 0, 0, 0.5);
+        inset: 0;
+        z-index: 20;
+        background: rgba(0, 0, 0, 0.68);
         display: flex;
         align-items: center;
         justify-content: center;
         padding: 1rem;
-        z-index: 1000;
     }
 
     .dialog {
-        background: var(--surface-0);
-        border-radius: var(--border-radius-lg);
-        box-shadow: var(--shadow-3);
-        max-width: 32rem;
+        max-width: 430px;
         width: 100%;
-        max-height: 90vh;
-        display: flex;
-        flex-direction: column;
-        border: 1px solid var(--surface-border);
+        background: var(--s2);
+        border: 1px solid var(--b2);
+        border-top: 2px solid var(--edge);
+        border-radius: var(--radius-lg);
+        overflow: hidden;
     }
 
-    .dialog-header {
+    .dialog-head {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--b1);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 1.25rem 1.5rem;
-        border-bottom: 1px solid var(--surface-border);
+        gap: 10px;
     }
 
     .dialog-title {
         display: flex;
         align-items: center;
-        gap: 0.75rem;
+        gap: 9px;
+        font-weight: 600;
+        font-size: 15px;
     }
 
     .dialog-title h3 {
         margin: 0;
-        font-size: 1.25rem;
+        font-size: 15px;
         font-weight: 600;
-        color: var(--text-primary);
     }
 
-    .dialog-title i {
-        font-size: 1.5rem;
+    .warn-icon {
+        color: var(--warn);
+        font-size: 14px;
     }
 
-    .warning-icon {
-        color: var(--warning-color);
-    }
-
-    .info-icon {
-        color: var(--info-color);
-    }
-
-    .icon-button {
-        width: 2rem;
-        height: 2rem;
-        border: none;
-        background: transparent;
-        color: var(--text-secondary);
+    .close-btn {
+        width: 26px;
+        height: 26px;
+        background: var(--s3);
+        border: 1px solid var(--b1);
+        border-radius: var(--radius);
         cursor: pointer;
-        border-radius: var(--border-radius);
+        color: var(--muted);
         display: flex;
         align-items: center;
         justify-content: center;
-        transition: background var(--transition), color var(--transition);
+        font-size: 11px;
+        transition: color 0.1s, border-color 0.1s;
     }
 
-    .icon-button:hover {
-        background: var(--surface-100);
-        color: var(--text-primary);
+    .close-btn:hover {
+        color: var(--txt);
+        border-color: var(--b2);
     }
 
-    .icon-button i {
-        font-size: 1.25rem;
+    .dialog-body {
+        padding: 14px 16px;
     }
 
-    .dialog-content {
-        padding: 1.5rem;
-        overflow-y: auto;
+    .dialog-intro {
+        font-size: 13px;
+        color: var(--muted);
+        margin-bottom: 11px;
     }
 
-    .dialog-content p {
-        margin: 0 0 1rem;
-        color: var(--text-secondary);
-        line-height: 1.6;
-    }
-
-    .dialog-content p:last-child {
-        margin-bottom: 0;
-    }
-
-    .alternatives-intro {
-        margin-bottom: 1.25rem !important;
-    }
-
-    .download-option {
-        margin-top: 1.25rem !important;
-        margin-bottom: 0 !important;
-    }
-
-    .info-box {
-        background: var(--info-light);
-        border: 1px solid var(--surface-border);
-        border-radius: var(--border-radius);
-        padding: 1rem;
+    .alt-link-row {
         display: flex;
         align-items: center;
-        gap: 0.75rem;
-        margin-bottom: 0.75rem;
-        transition: background var(--transition), border-color var(--transition);
+        gap: 10px;
+        background: var(--s3);
+        border: 1px solid var(--b1);
+        border-left: 2px solid var(--accent);
+        border-radius: var(--radius);
+        padding: 10px 13px;
+        margin-bottom: 8px;
+        font-size: 14px;
     }
 
-    .info-box:last-of-type {
-        margin-bottom: 0;
-    }
-
-    .info-box i.pi-globe {
-        color: var(--info-color);
-        font-size: 1.25rem;
+    .alt-link-row i {
+        color: var(--muted);
+        font-size: 13px;
         flex-shrink: 0;
     }
 
-    .info-content {
-        flex: 1;
-    }
-
-    .alternative-link {
-        color: var(--info-dark);
+    .alt-link-row a {
+        color: var(--accent);
         text-decoration: none;
         font-weight: 600;
-        display: flex;
+        display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
+        gap: 5px;
     }
 
-    .alternative-link:hover {
-        text-decoration: underline;
+    .alt-link-row a:hover {
+        color: #7ec4ff;
     }
 
-    .divider {
-        margin: 1.5rem 0;
+    .alt-link-row a i {
+        font-size: 11px;
+        color: inherit;
+    }
+
+    .divider-or {
         text-align: center;
+        color: var(--dim);
+        font-size: 13px;
+        margin: 11px 0;
         position: relative;
     }
 
-    .divider::before {
-        content: '';
+    .divider-or::before {
+        content: "";
         position: absolute;
         left: 0;
         right: 0;
         top: 50%;
-        height: 1px;
-        background: var(--surface-border);
+        border-top: 1px solid var(--b1);
     }
 
-    .divider span {
-        background: var(--surface-0);
-        padding: 0 1rem;
-        color: var(--text-secondary);
+    .divider-or span {
         position: relative;
-        font-size: 0.875rem;
+        padding: 0 10px;
+        background: var(--s2);
     }
 
-    .dialog-footer {
-        padding: 1rem 1.5rem;
-        border-top: 1px solid var(--surface-border);
+    .dialog-dl-label {
+        font-size: 13px;
+        color: var(--muted);
+    }
+
+    .dialog-foot {
+        padding: 12px 16px;
+        border-top: 1px solid var(--b1);
         display: flex;
         justify-content: flex-end;
-        gap: 0.75rem;
+        gap: 8px;
     }
 
-    .button {
-        padding: 0.625rem 1.25rem;
-        border: none;
-        border-radius: var(--border-radius);
-        font-size: 0.95rem;
-        font-weight: 500;
+    .cancel-btn {
+        height: 34px;
+        padding: 0 14px;
+        background: var(--s3);
+        border: 1px solid var(--b1);
+        border-top: 1.5px solid var(--edge);
+        border-radius: var(--radius);
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 600;
         cursor: pointer;
-        display: flex;
+        transition: color 0.1s, border-color 0.1s;
+    }
+
+    .cancel-btn:hover {
+        color: var(--txt);
+        border-color: var(--b2);
+    }
+
+    .confirm-btn {
+        height: 34px;
+        padding: 0 14px;
+        background: rgba(59, 142, 240, 0.14);
+        border: 1px solid rgba(59, 142, 240, 0.38);
+        border-top: 1.5px solid rgba(59, 142, 240, 0.65);
+        border-radius: var(--radius);
+        color: #7ec4ff;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
         align-items: center;
-        gap: 0.5rem;
-        transition: background var(--transition), color var(--transition), border-color var(--transition);
+        gap: 6px;
+        transition: background 0.12s;
     }
 
-    .button-primary {
-        background: var(--primary-color);
-        color: white;
+    .confirm-btn:hover {
+        background: rgba(59, 142, 240, 0.25);
     }
 
-    .button-primary:hover {
-        background: var(--primary-hover);
-    }
-
-    .button-secondary {
-        background: transparent;
-        color: var(--text-secondary);
-        border: 1px solid var(--surface-border);
-    }
-
-    .button-secondary:hover {
-        background: var(--surface-100);
-        color: var(--text-primary);
-    }
-
-    @media (max-width: 640px) {
-        .discord-banner {
-            padding: 0.75rem;
+    @media (max-width: 600px) {
+        .filter-row {
+            flex-wrap: wrap;
         }
 
-        .theme-toggle {
-            margin-left: 0;
+        .download-row {
+            grid-template-columns: 34px 1fr;
+            grid-template-rows: auto auto;
+            row-gap: 8px;
         }
 
-        .header h1 {
-            font-size: 2rem;
+        .dl-btn {
+            grid-column: 2;
         }
 
-        .card-header {
+        .dialog-foot {
             flex-direction: column;
         }
 
-        .icon-wrapper {
-            width: 2.5rem;
-            height: 2.5rem;
-        }
-
-        .icon-wrapper i {
-            font-size: 1.25rem;
-        }
-
-        .dialog-footer {
-            flex-direction: column;
-        }
-
-        .button {
+        .dialog-foot button {
             width: 100%;
-            justify-content: center;
+        }
+
+        .request-note {
+            display: none;
         }
     }
 </style>
