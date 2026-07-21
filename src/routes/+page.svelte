@@ -9,9 +9,11 @@
         description: string;
         version: string;
         isStable: boolean;
-        kind: "plugin" | "ui";
+        kind: "plugin" | "standalone" | "ui";
+        fileName?: string;
         gameVersions?: string[];
         webAlternatives?: Array<{ name: string; url: string }>;
+        downloadWarning?: string;
     }
 
     const downloads: DownloadItem[] = [
@@ -76,6 +78,18 @@
             gameVersions: ["1.29.1"]
         },
         {
+            name: "TournamentAssistant Standalone",
+            fileUrl: "https://tournamentassistant.net/downloads/TAS_1.40.8_7379.qmod",
+            fileName: "TAS_1.40.8_7379.qmod",
+            extension: "qmod",
+            description: "Native standalone build for Quest.",
+            version: "Standalone Native",
+            isStable: true,
+            kind: "standalone",
+            gameVersions: ["1.40.8"],
+            downloadWarning: "This build requires Beat Saber 1.40.8 and ScoreSaber. Qualifier score submission is not currently supported."
+        },
+        {
             name: "TournamentAssistant User Interface (TAUI)",
             fileUrl: "https://tournamentassistant.net/downloads/taui.exe",
             extension: "exe",
@@ -85,19 +99,21 @@
             kind: "ui",
             webAlternatives: [
                 { name: "tournamentassistant.net", url: "https://tournamentassistant.net" },
-                { name: "staging.taui.shyyluna.dev", url: "https://staging.taui.shyyluna.dev" }
+                { name: "taui.shyyluna.dev", url: "https://taui.shyyluna.dev" }
             ]
         }
     ];
 
     const pluginDownloads = downloads.filter((d) => d.kind === "plugin");
+    const standaloneDownloads = downloads.filter((d) => d.kind === "standalone");
     const tauiDownload = downloads.find((d) => d.kind === "ui") ?? null;
-    const gameVersions = pluginDownloads
-        .flatMap((d) => d.gameVersions ?? [])
-        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true, sensitivity: "base" }));
+    const gameVersions = [...new Set(
+        [...pluginDownloads, ...standaloneDownloads].flatMap((d) => d.gameVersions ?? [])
+    )].sort((a, b) => b.localeCompare(a, undefined, { numeric: true, sensitivity: "base" }));
 
     let currentDownload: DownloadItem | null = null;
     let showWebAlternatives = false;
+    let showDownloadWarning = false;
     let selectedGameVersion = "";
     let dropdownOpen = false;
     let shouldLoadBackground = false;
@@ -110,7 +126,11 @@
         ? pluginDownloads.filter((p) => p.gameVersions?.includes(selectedGameVersion))
         : pluginDownloads;
 
-    $: visibleCount = filteredPlugins.length;
+    $: filteredStandalone = selectedGameVersion.length > 0
+        ? standaloneDownloads.filter((p) => p.gameVersions?.includes(selectedGameVersion))
+        : standaloneDownloads;
+
+    $: visibleCount = filteredPlugins.length + filteredStandalone.length;
 
     onMount(() => {
         const scheduleBackgroundLoad = () => {
@@ -145,6 +165,11 @@
     const initiateDownload = (download: DownloadItem) => {
         currentDownload = download;
 
+        if (download.downloadWarning) {
+            showDownloadWarning = true;
+            return;
+        }
+
         if (download.webAlternatives?.length) {
             showWebAlternatives = true;
             return;
@@ -156,7 +181,7 @@
     const executeDownload = (download: DownloadItem) => {
         const link = document.createElement("a");
         link.href = download.fileUrl;
-        link.setAttribute("download", download.name);
+        link.setAttribute("download", download.fileName ?? download.name);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -165,6 +190,7 @@
 
     const closeDialogs = () => {
         showWebAlternatives = false;
+        showDownloadWarning = false;
         currentDownload = null;
     };
 
@@ -245,14 +271,6 @@
             <p>Pick your game version or grab any release directly.</p>
         </header>
 
-        <div class="info-box">
-            <i class="pi pi-info-circle info-icon"></i>
-            <span>
-                There is currently <strong>no standalone Oculus build</strong> available for TournamentAssistant.
-                PCVR players should use the standard plugin.
-            </span>
-        </div>
-
         <section class="main-block">
             <div class="filter-row">
                 <i class="pi pi-filter filter-icon"></i>
@@ -308,7 +326,7 @@
                 {/if}
 
                 <span class="release-count">
-                    {selectedGameVersion ? "1 match" : `${visibleCount} releases`}
+                    {selectedGameVersion ? `${visibleCount} ${visibleCount === 1 ? "match" : "matches"}` : `${visibleCount} releases`}
                 </span>
             </div>
 
@@ -348,6 +366,35 @@
                     {/if}
                 {/each}
             </div>
+
+            {#if filteredStandalone.length}
+                <div class="standalone-zone">
+                    <div class="standalone-zone-label">
+                        <span><i class="pi pi-mobile"></i> Native standalone</span>
+                        <span class="new-tag">new</span>
+                    </div>
+                    {#each filteredStandalone as standalone (standalone.fileUrl)}
+                        <article class="download-row standalone-row">
+                            <div class="row-icon qmod-icon">
+                                <i class="pi pi-mobile"></i>
+                            </div>
+                            <div class="row-info">
+                                <span class="row-name">{standalone.name}</span>
+                                <div class="row-meta">
+                                    <span class="pill pill-qmod">.QMOD</span>
+                                    <span class="pill pill-ver">{standalone.version}</span>
+                                    <span class="game-ver-tag">v{standalone.gameVersions?.join(", ")}</span>
+                                </div>
+                                <p class="row-desc">{standalone.description}</p>
+                            </div>
+                            <button class="dl-btn dl-btn-accent" on:click={() => initiateDownload(standalone)}>
+                                <i class="pi pi-download"></i>
+                                Download
+                            </button>
+                        </article>
+                    {/each}
+                </div>
+            {/if}
 
             {#if tauiDownload}
                 <div class="taui-zone">
@@ -463,6 +510,46 @@
             </div>
         </div>
     {/if}
+
+    {#if showDownloadWarning && currentDownload && currentDownload.downloadWarning}
+        <div
+            class="dialog-overlay"
+            role="presentation"
+            on:click={closeDialogs}
+            on:keydown={(e) => e.key === "Escape" && closeDialogs()}
+            transition:fade={{ duration: 120 }}
+        >
+            <div
+                class="dialog warning-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="download-warning-title"
+                on:click|stopPropagation
+                on:keydown|stopPropagation
+                transition:scale={{ duration: 120, start: 0.96 }}
+            >
+                <div class="dialog-head">
+                    <div class="dialog-title">
+                        <i class="pi pi-exclamation-triangle warn-icon"></i>
+                        <h3 id="download-warning-title">Before you download</h3>
+                    </div>
+                    <button class="close-btn" on:click={closeDialogs} aria-label="Close">
+                        <i class="pi pi-times"></i>
+                    </button>
+                </div>
+                <div class="dialog-body warning-body">
+                    <p>{currentDownload.downloadWarning}</p>
+                </div>
+                <div class="dialog-foot">
+                    <button class="cancel-btn" on:click={closeDialogs}>Cancel</button>
+                    <button class="confirm-btn warning-confirm" on:click={() => currentDownload && executeDownload(currentDownload)}>
+                        <i class="pi pi-download"></i>
+                        Download QMOD
+                    </button>
+                </div>
+            </div>
+        </div>
+    {/if}
 </div>
 
 <style>
@@ -481,8 +568,8 @@
         --accent: #3b8ef0;
         --ok: #36d98d;
         --warn: #f0a03b;
-        --radius: 3px;
-        --radius-lg: 5px;
+        --radius: 8px;
+        --radius-lg: 14px;
         --blur: blur(20px);
         --shadow: 0 14px 50px rgba(0, 0, 0, 0.45);
     }
@@ -558,7 +645,7 @@
     .content-wrap {
         position: relative;
         z-index: 1;
-        max-width: 900px;
+        max-width: 940px;
         margin: 0 auto;
         padding: 1.75rem 1.15rem 3.25rem;
     }
@@ -566,12 +653,7 @@
     .header {
         text-align: center;
         margin: 0 0 1.15rem;
-        padding: 1.95rem 1.15rem;
-        border-radius: var(--radius-lg);
-        border: 1px solid var(--b1);
-        border-top: 1.5px solid var(--edge);
-        background: rgba(20, 22, 28, 0.55);
-        backdrop-filter: var(--blur);
+        padding: 2.2rem 1.15rem 1.75rem;
     }
 
     .header h1 {
@@ -586,33 +668,9 @@
         font-size: 0.98rem;
     }
 
-    .info-box {
-        display: flex;
-        align-items: flex-start;
-        gap: 11px;
-        padding: 12px 16px;
-        margin-bottom: 1.15rem;
-        background: rgba(24, 80, 160, 0.18);
-        border: 1px solid rgba(59, 142, 240, 0.32);
-        border-top: 1.5px solid rgba(59, 142, 240, 0.6);
-        border-radius: var(--radius-lg);
-        font-size: 14px;
-        color: #7ec4ff;
-        line-height: 1.5;
-    }
-
-    .info-icon {
-        flex-shrink: 0;
-        margin-top: 1px;
-        font-size: 14px;
-    }
-
-    .info-box strong {
-        color: #aad4ff;
-    }
-
     .main-block {
-        background: var(--s1);
+        background: rgba(17, 19, 24, 0.9);
+        backdrop-filter: var(--blur);
         border: 1px solid var(--b1);
         border-top: 1.5px solid var(--edge);
         border-radius: var(--radius-lg);
@@ -835,6 +893,10 @@
         color: var(--ok);
     }
 
+    .qmod-icon {
+        color: #c69cff;
+    }
+
     .exe-icon {
         color: var(--accent);
     }
@@ -906,6 +968,12 @@
         border: 1px solid rgba(59, 142, 240, 0.25);
     }
 
+    .pill-qmod {
+        background: rgba(166, 103, 239, 0.1);
+        color: #c69cff;
+        border: 1px solid rgba(166, 103, 239, 0.28);
+    }
+
     .pill-ver {
         background: rgba(255, 255, 255, 0.05);
         color: var(--muted);
@@ -959,6 +1027,53 @@
         padding: 12px 16px 14px;
     }
 
+    .standalone-zone {
+        border-top: 1px solid var(--b1);
+        padding: 14px 16px 16px;
+        background: linear-gradient(135deg, rgba(166, 103, 239, 0.055), transparent 50%);
+    }
+
+    .standalone-zone-label {
+        margin-bottom: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+    }
+
+    .standalone-zone-label span:first-child {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .standalone-zone-label i {
+        font-size: 12px;
+    }
+
+    .new-tag {
+        padding: 3px 7px;
+        border-radius: 999px;
+        color: #c69cff;
+        background: rgba(166, 103, 239, 0.1);
+        border: 1px solid rgba(166, 103, 239, 0.24);
+        font-size: 10px;
+        line-height: 1;
+    }
+
+    .standalone-row {
+        padding: 0;
+        border-bottom: 0;
+    }
+
+    .standalone-row:hover {
+        background: transparent;
+    }
+
     .taui-zone-label {
         font-size: 12px;
         font-weight: 600;
@@ -986,7 +1101,8 @@
     }
 
     .request-panel {
-        background: var(--s1);
+        background: rgba(17, 19, 24, 0.9);
+        backdrop-filter: var(--blur);
         border: 1px solid var(--b1);
         border-top: 1.5px solid var(--edge);
         border-radius: var(--radius-lg);
@@ -1275,6 +1391,28 @@
 
     .confirm-btn:hover {
         background: rgba(59, 142, 240, 0.25);
+    }
+
+    .warning-dialog {
+        max-width: 400px;
+    }
+
+    .warning-body p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.55;
+    }
+
+    .warning-confirm {
+        color: #ffd089;
+        background: rgba(240, 160, 59, 0.11);
+        border-color: rgba(240, 160, 59, 0.42);
+        border-top-color: rgba(240, 160, 59, 0.65);
+    }
+
+    .warning-confirm:hover {
+        background: rgba(240, 160, 59, 0.2);
     }
 
     @media (max-width: 600px) {
