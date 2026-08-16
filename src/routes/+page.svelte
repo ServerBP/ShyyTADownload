@@ -87,7 +87,7 @@
             isStable: true,
             kind: "standalone",
             gameVersions: ["1.40.8"],
-            downloadWarning: "This build requires Beat Saber 1.40.8 and ScoreSaber. Qualifier score submission is not currently supported."
+            downloadWarning: "This build requires Beat Saber 1.40.8 and ScoreSaber."
         },
         {
             name: "TournamentAssistant User Interface (TAUI)",
