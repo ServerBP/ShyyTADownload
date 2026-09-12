@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import { fade, scale } from "svelte/transition";
+    import { fade, scale, slide } from "svelte/transition";
 
     interface DownloadItem {
         name: string;
@@ -14,6 +14,15 @@
         gameVersions?: string[];
         webAlternatives?: Array<{ name: string; url: string }>;
         downloadWarning?: string;
+    }
+
+    interface DeveloperDownload {
+        platform: string;
+        architecture: string;
+        fileUrl: string;
+        fileName: string;
+        format: string;
+        icon: string;
     }
 
     const downloads: DownloadItem[] = [
@@ -104,6 +113,33 @@
         }
     ];
 
+    const mockClientDownloads: DeveloperDownload[] = [
+        {
+            platform: "macOS",
+            architecture: "Apple Silicon",
+            fileUrl: "/MockClient/MockClient",
+            fileName: "MockClient",
+            format: "Binary",
+            icon: "pi-apple"
+        },
+        {
+            platform: "Linux",
+            architecture: "x86-64",
+            fileUrl: "/MockClient/MockClient.AppImage",
+            fileName: "MockClient.AppImage",
+            format: "AppImage",
+            icon: "pi-desktop"
+        },
+        {
+            platform: "Windows",
+            architecture: "x86-64",
+            fileUrl: "/MockClient/MockClient.exe",
+            fileName: "MockClient.exe",
+            format: ".exe",
+            icon: "pi-microsoft"
+        }
+    ];
+
     const pluginDownloads = downloads.filter((d) => d.kind === "plugin");
     const standaloneDownloads = downloads.filter((d) => d.kind === "standalone");
     const tauiDownload = downloads.find((d) => d.kind === "ui") ?? null;
@@ -116,6 +152,7 @@
     let showDownloadWarning = false;
     let selectedGameVersion = "";
     let dropdownOpen = false;
+    let developerResourcesOpen = false;
     let shouldLoadBackground = false;
 
     let versionRequest = "";
@@ -422,6 +459,57 @@
                             Get TAUI
                         </button>
                     </article>
+                </div>
+            {/if}
+        </section>
+
+        <section class="developer-panel">
+            <button
+                class="developer-toggle"
+                class:open={developerResourcesOpen}
+                type="button"
+                aria-expanded={developerResourcesOpen}
+                aria-controls="developer-resources-list"
+                on:click={() => (developerResourcesOpen = !developerResourcesOpen)}
+            >
+                <span class="developer-toggle-title">
+                    <i class="pi pi-code"></i>
+                    <span>
+                        <strong>Developer Resources</strong>
+                        <small>Mock Client builds</small>
+                    </span>
+                </span>
+                <i class="pi pi-chevron-down developer-chevron"></i>
+            </button>
+
+            {#if developerResourcesOpen}
+                <div id="developer-resources-list" class="developer-resources" transition:slide={{ duration: 150 }}>
+                    <div class="developer-intro">
+                        <span>Mock Client</span>
+                        <span>Choose your platform</span>
+                    </div>
+                    {#each mockClientDownloads as mockClient (mockClient.fileUrl)}
+                        <article class="developer-download-row">
+                            <div class="row-icon developer-icon">
+                                <i class={`pi ${mockClient.icon}`}></i>
+                            </div>
+                            <div class="row-info">
+                                <span class="row-name">Mock Client for {mockClient.platform}</span>
+                                <div class="row-meta">
+                                    <span class="pill pill-resource">{mockClient.format.toUpperCase()}</span>
+                                    <span class="pill pill-ver">{mockClient.architecture}</span>
+                                </div>
+                            </div>
+                            <a
+                                class="dl-btn developer-dl-btn"
+                                href={mockClient.fileUrl}
+                                download={mockClient.fileName}
+                            >
+                                <i class="pi pi-download"></i>
+                                Download
+                            </a>
+                        </article>
+                    {/each}
                 </div>
             {/if}
         </section>
@@ -1100,6 +1188,129 @@
         background: transparent;
     }
 
+    .developer-panel {
+        background: rgba(17, 19, 24, 0.9);
+        backdrop-filter: var(--blur);
+        border: 1px solid var(--b1);
+        border-top: 1.5px solid var(--edge);
+        border-radius: var(--radius-lg);
+        margin-bottom: 14px;
+        overflow: hidden;
+    }
+
+    .developer-toggle {
+        width: 100%;
+        padding: 14px 16px;
+        border: 0;
+        background: transparent;
+        color: var(--txt);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        text-align: left;
+        transition: background 0.12s;
+    }
+
+    .developer-toggle:hover,
+    .developer-toggle.open {
+        background: rgba(255, 255, 255, 0.025);
+    }
+
+    .developer-toggle-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .developer-toggle-title > i {
+        color: #c69cff;
+        font-size: 14px;
+    }
+
+    .developer-toggle-title span {
+        display: flex;
+        align-items: baseline;
+        gap: 9px;
+        flex-wrap: wrap;
+    }
+
+    .developer-toggle-title strong {
+        font-size: 13px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+    }
+
+    .developer-toggle-title small {
+        color: var(--dim);
+        font-size: 12px;
+        font-weight: 400;
+    }
+
+    .developer-chevron {
+        color: var(--muted);
+        font-size: 11px;
+        transition: transform 0.15s;
+    }
+
+    .developer-toggle.open .developer-chevron {
+        transform: rotate(180deg);
+    }
+
+    .developer-resources {
+        border-top: 1px solid var(--b1);
+    }
+
+    .developer-intro {
+        padding: 10px 16px;
+        background: var(--s2);
+        border-bottom: 1px solid var(--b0);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        color: var(--muted);
+        font-size: 12px;
+    }
+
+    .developer-intro span:first-child {
+        color: var(--txt);
+        font-weight: 600;
+    }
+
+    .developer-download-row {
+        display: grid;
+        grid-template-columns: 38px 1fr auto;
+        gap: 0 12px;
+        align-items: center;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--b0);
+        transition: background 0.1s;
+    }
+
+    .developer-download-row:last-child {
+        border-bottom: 0;
+    }
+
+    .developer-download-row:hover {
+        background: rgba(255, 255, 255, 0.02);
+    }
+
+    .developer-icon {
+        color: #c69cff;
+    }
+
+    .pill-resource {
+        background: rgba(166, 103, 239, 0.1);
+        color: #c69cff;
+        border: 1px solid rgba(166, 103, 239, 0.28);
+    }
+
+    .developer-dl-btn {
+        text-decoration: none;
+    }
+
     .request-panel {
         background: rgba(17, 19, 24, 0.9);
         backdrop-filter: var(--blur);
@@ -1426,7 +1637,14 @@
             row-gap: 8px;
         }
 
-        .dl-btn {
+        .developer-download-row {
+            grid-template-columns: 34px 1fr;
+            grid-template-rows: auto auto;
+            row-gap: 8px;
+        }
+
+        .dl-btn,
+        .developer-dl-btn {
             grid-column: 2;
         }
 
